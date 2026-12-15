@@ -39,6 +39,7 @@ export interface CodingTask {
   checkpoint?: Record<string, unknown>;
   summary?: string;
   lastError?: string;
+  retryAt?: string;
 }
 
 export class TaskStore {
@@ -95,7 +96,7 @@ export class TaskStore {
   }
 
   async update(id: string, patch: Partial<Pick<CodingTask,
-    "status" | "plan" | "checkpoint" | "summary" | "lastError" | "attempts"
+    "status" | "plan" | "checkpoint" | "summary" | "lastError" | "attempts" | "retryAt"
   >>): Promise<CodingTask | undefined> {
     return this.serialWrite(async () => {
       const tasks = await this.readAll();
