@@ -4,6 +4,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import { TASK_STATUSES, TaskStore, type CodingTask, type TaskStatus } from "./task-store.js";
 import { generateTaskPlan } from "./planner.js";
 import { startRetryScheduler } from "./retry-scheduler.js";
+import { handleTelegramUpdate } from "./telegram.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -38,6 +39,24 @@ function requireAgentToken(req: Request, res: Response, next: NextFunction): voi
 
 app.get("/health", (_req, res) => {
   res.json({ status: "ok", service: "ai-android-agent-backend", codingAgent: "foundation" });
+});
+
+app.post("/telegram/webhook", (req, res) => {
+  const secret = process.env.TELEGRAM_WEBHOOK_SECRET || "";
+  if (!secret || !process.env.TELEGRAM_BOT_TOKEN || !process.env.TELEGRAM_ALLOWED_USER_IDS) {
+    res.status(503).json({ error: "Telegram integration is not fully configured" });
+    return;
+  }
+  const candidate = req.header("x-telegram-bot-api-secret-token") || "";
+  if (!safeTokenMatch(candidate, secret)) {
+    res.status(401).json({ error: "Unauthorized Telegram webhook" });
+    return;
+  }
+  res.sendStatus(200);
+  void handleTelegramUpdate(req.body, store).catch((error) => {
+    const message = error instanceof Error ? error.message : "Unknown Telegram handler error";
+    console.error("Telegram update failed:", message.slice(0, 500));
+  });
 });
 
 app.use("/coding", requireAgentToken);
