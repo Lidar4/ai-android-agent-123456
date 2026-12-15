@@ -4,11 +4,19 @@ on:
   push:
     branches: ["**"]
     paths:
-      - "android-agent/**"
+      - "android-agent/app/**"
+      - "android-agent/build.gradle.kts"
+      - "android-agent/settings.gradle.kts"
+      - "android-agent/gradle.properties"
+      - "android-agent/gradle/**"
       - ".github/workflows/android-build.yml"
   pull_request:
     paths:
-      - "android-agent/**"
+      - "android-agent/app/**"
+      - "android-agent/build.gradle.kts"
+      - "android-agent/settings.gradle.kts"
+      - "android-agent/gradle.properties"
+      - "android-agent/gradle/**"
       - ".github/workflows/android-build.yml"
   workflow_dispatch:
 
