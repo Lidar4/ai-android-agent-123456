@@ -11,7 +11,8 @@
   },
   "dependencies": {
     "@google/generative-ai": "latest",
-    "express": "latest"
+    "express": "latest",
+    "@supabase/supabase-js": "^2.57.4"
   },
   "devDependencies": {
     "tsx": "latest",
