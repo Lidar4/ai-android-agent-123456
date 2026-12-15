@@ -8,6 +8,8 @@ This work is being added to the existing `Lidar4/ai-android-agent-123456` reposi
 - A file-backed task store that writes through a temporary file and atomic rename.
 - Checkpoint updates with task status, summary, attempt count, and structured checkpoint data.
 - A Gemini-backed planning endpoint that stores its plan and leaves the task paused for review.
+- A backend retry scheduler that detects Gemini quota/rate-limit failures, honors a provider retry hint when present (otherwise uses bounded exponential backoff), and automatically retries planning. Retries are capped at 10 attempts per task.
+- Android task status refresh using the saved task ID.
 - Backend type-check and unit-test workflow.
 - Environment-variable template and a non-root production Docker image.
 - Android Compose screen for submitting coding tasks, viewing a generated plan, and manually re-queuing a saved task. The backend URL and bearer token are session-only UI state.
@@ -45,7 +47,7 @@ The Gemini key may be subject to free-tier rate limits and paid usage/billing de
 
 1. The JSON task store is suitable for a single backend process on a host with a persistent writable disk. It is not a distributed database and must not be shared by multiple replicas.
 2. If the hosting platform has an ephemeral filesystem, task data disappears on restart. Production hosting must mount persistent storage or replace this store with managed PostgreSQL/SQLite storage.
-3. The planner does not edit repository files, run shell commands, commit, open pull requests, build APKs, or automatically resume jobs yet. The resume endpoint only re-queues a task; a worker must be added to consume it.
+3. The planner does not edit repository files, run shell commands, commit, open pull requests, or build APKs. The retry scheduler only retries Gemini planning after quota/rate-limit pauses; it does not resume code execution because a coding worker does not exist yet.
 4. GitHub Actions runners are temporary. Multi-day work must persist checkpoints outside a runner and start a fresh bounded job to resume; keeping one runner alive for days is not a reliable design.
 5. A real coding executor must run in an isolated, resource-limited worker with a repository allowlist, branch-only writes, timeouts, output limits, and human approval for releases, deployment, destructive changes, and merges.
 6. Keep `AGENT_API_TOKEN`, `GEMINI_API_KEY`, and any GitHub credential in the backend host's secret manager. Never put them in source, logs, browser storage, or an APK.
@@ -56,6 +58,6 @@ The Gemini key may be subject to free-tier rate limits and paid usage/billing de
 2. Add a repository allowlist and least-privilege GitHub App integration.
 3. Add isolated checkout/edit/test workers that can only work on a feature branch.
 4. Add a bounded execution loop with tool-call limits, timeouts, budget controls, and checkpoints after each step.
-5. Add resume scheduling and quota-aware backoff.
+5. Quota-aware automatic planning retry is implemented; a full coding-worker resume scheduler still depends on the missing code execution worker.
 6. Extend the Android screen with task history/status polling; then add Web/Telegram clients if needed.
 7. Add end-to-end tests, then produce a debug APK after the Android integration is complete.
