@@ -1,9 +1,9 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { parseCodingPlan } from "./plan.js";
 import { retryDelayMs } from "./quota.js";
-import type { CodingTask, TaskStore } from "./task-store.js";
+import type { CodingTask, TaskStorePort } from "./task-store.js";
 
-export async function generateTaskPlan(store: TaskStore, task: CodingTask): Promise<CodingTask | undefined> {
+export async function generateTaskPlan(store: TaskStorePort, task: CodingTask): Promise<CodingTask | undefined> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error("GEMINI_API_KEY is not configured");
   if (task.attempts >= 10) {
