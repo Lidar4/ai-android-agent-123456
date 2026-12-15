@@ -2,7 +2,8 @@ import { randomUUID, timingSafeEqual } from "node:crypto";
 import { resolve } from "node:path";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { GoogleGenerativeAI } from "@google/generative-ai";
-import { TASK_STATUSES, TaskStore, type CodingPlan, type CodingTask, type TaskStatus } from "./task-store.js";
+import { TASK_STATUSES, TaskStore, type CodingTask, type TaskStatus } from "./task-store.js";
+import { parseCodingPlan } from "./plan.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -32,31 +33,6 @@ function requireAgentToken(req: Request, res: Response, next: NextFunction): voi
   next();
 }
 
-function parsePlan(raw: string): CodingPlan {
-  const cleaned = raw.trim().replace(/^\x60\x60\x60(?:json)?\s*/i, "").replace(/\s*\x60\x60\x60$/, "");
-  const value: unknown = JSON.parse(cleaned);
-  if (!value || typeof value !== "object") throw new Error("Model returned an invalid plan");
-  const plan = value as Partial<CodingPlan>;
-  if (typeof plan.summary !== "string" || !Array.isArray(plan.steps) || !Array.isArray(plan.risks)) {
-    throw new Error("Model plan is missing required fields");
-  }
-  if (plan.steps.length > 30 || plan.risks.length > 20) throw new Error("Model plan exceeds safety limits");
-  for (const step of plan.steps) {
-    if (!step || typeof step.id !== "string" || typeof step.title !== "string" ||
-        typeof step.description !== "string" || !Array.isArray(step.expectedFiles) ||
-        !step.expectedFiles.every((item) => typeof item === "string") ||
-        !Array.isArray(step.validation) ||
-        !step.validation.every((item) => typeof item === "string")) {
-      throw new Error("Model returned a malformed plan step");
-    }
-  }
-  return {
-    summary: plan.summary.slice(0, 4000),
-    steps: plan.steps,
-    risks: plan.risks.filter((item): item is string => typeof item === "string").slice(0, 20),
-    requiresApproval: plan.requiresApproval !== false,
-  };
-}
 
 app.get("/health", (_req, res) => {
   res.json({ status: "ok", service: "ai-android-agent-backend", codingAgent: "foundation" });
@@ -205,7 +181,7 @@ app.post("/coding/tasks/:id/plan", async (req, res, next) => {
       return;
     }
     try {
-      const plan = parsePlan(result.response.text());
+      const plan = parseCodingPlan(result.response.text());
       const updated = await store.update(task.id, { status: "paused", plan, summary: plan.summary });
       res.json({ task: updated, plan, note: "Plan saved. Execution is not enabled in this foundation phase." });
     } catch (validationError) {
