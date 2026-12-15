@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { generateTaskPlan } from "./planner.js";
-import type { CodingTask, TaskStore } from "./task-store.js";
+import type { CodingTask, TaskStorePort } from "./task-store.js";
 
 interface TelegramUpdate {
   message?: {
@@ -21,7 +21,7 @@ async function sendTelegramMessage(chatId: number, text: string): Promise<void> 
   if (!response.ok) throw new Error(`Telegram sendMessage failed with HTTP ${response.status}`);
 }
 
-export async function handleTelegramUpdate(update: TelegramUpdate, store: TaskStore): Promise<void> {
+export async function handleTelegramUpdate(update: TelegramUpdate, store: TaskStorePort): Promise<void> {
   const message = update.message;
   const chatId = message?.chat?.id;
   const userId = message?.from?.id;
