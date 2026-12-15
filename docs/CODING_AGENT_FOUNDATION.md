@@ -25,6 +25,22 @@ All `/coding/*` routes require `Authorization: Bearer <AGENT_API_TOKEN>`.
 - `POST /coding/tasks/:id/resume` — returns a paused/failed task to the queue.
 - `POST /coding/tasks/:id/cancel` — marks a task cancelled.
 
+
+## Gemini API key and backend setup
+
+1. Create or copy a Gemini API key in [Google AI Studio API keys](https://aistudio.google.com/app/apikey). Google AI Studio provides the key; this repository cannot read it from the user's Google account.
+2. Deploy the backend container from `android-agent/backend/Dockerfile` to a hosting provider that supports Docker, HTTPS, environment variables/secrets, and persistent storage.
+3. In the hosting provider's private Environment Variables / Secrets settings, set:
+   - `GEMINI_API_KEY` = the key copied from Google AI Studio.
+   - `AGENT_API_TOKEN` = a separate long random secret (at least 32 random bytes).
+   - `AGENT_DATA_DIR` = `/app/data`.
+   - `GEMINI_MODEL` = `gemini-2.5-flash` (or another model enabled for the key).
+4. Attach a persistent disk/volume mounted at `/app/data`, then deploy/restart the service.
+5. Confirm the public HTTPS URL responds with `{"status":"ok"}` at `/health`.
+6. In the Android app, enter only the backend HTTPS URL and `AGENT_API_TOKEN`. Do not enter the Gemini key in the app, APK, GitHub source, screenshots, or chat.
+
+The Gemini key may be subject to free-tier rate limits and paid usage/billing depending on Google's current account, model, and quota rules. Check AI Studio's Usage page before increasing usage. Never share the key in this repository or in a public issue.
+
 ## Important limitations
 
 1. The JSON task store is suitable for a single backend process on a host with a persistent writable disk. It is not a distributed database and must not be shared by multiple replicas.
