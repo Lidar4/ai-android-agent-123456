@@ -61,19 +61,11 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Generate Gradle wrapper
-        run: gradle wrapper --gradle-version 8.9 --distribution-type bin
-
-      - name: Validate generated Gradle wrapper
-        run: |
-          test -f gradlew
-          test -f gradle/wrapper/gradle-wrapper.jar
-          test -f gradle/wrapper/gradle-wrapper.properties
-          chmod +x ./gradlew
-          ./gradlew --version
+      - name: Verify installed Gradle
+        run: gradle --version
 
       - name: Run tests, lint and build APK
-        run: ./gradlew testDebugUnitTest lintDebug assembleDebug --stacktrace
+        run: gradle testDebugUnitTest lintDebug assembleDebug --stacktrace
 
       - name: Verify APK
         run: |
