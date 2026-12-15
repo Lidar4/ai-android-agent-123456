@@ -44,7 +44,9 @@ function parsePlan(raw: string): CodingPlan {
   for (const step of plan.steps) {
     if (!step || typeof step.id !== "string" || typeof step.title !== "string" ||
         typeof step.description !== "string" || !Array.isArray(step.expectedFiles) ||
-        !Array.isArray(step.validation)) {
+        !step.expectedFiles.every((item) => typeof item === "string") ||
+        !Array.isArray(step.validation) ||
+        !step.validation.every((item) => typeof item === "string")) {
       throw new Error("Model returned a malformed plan step");
     }
   }
@@ -99,6 +101,42 @@ app.get("/coding/tasks/:id", async (req, res, next) => {
   }
 });
 
+app.post("/coding/tasks/:id/resume", async (req, res, next) => {
+  try {
+    const task = await store.get(req.params.id);
+    if (!task) {
+      res.status(404).json({ error: "Task not found" });
+      return;
+    }
+    if (task.status === "completed" || task.status === "cancelled") {
+      res.status(409).json({ error: `A ${task.status} task cannot be resumed` });
+      return;
+    }
+    const updated = await store.update(task.id, { status: "queued", lastError: undefined });
+    res.json({ task: updated, note: "Task queued for a worker. Automatic execution is not enabled yet." });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/coding/tasks/:id/cancel", async (req, res, next) => {
+  try {
+    const task = await store.get(req.params.id);
+    if (!task) {
+      res.status(404).json({ error: "Task not found" });
+      return;
+    }
+    if (task.status === "completed") {
+      res.status(409).json({ error: "A completed task cannot be cancelled" });
+      return;
+    }
+    const updated = await store.update(task.id, { status: "cancelled" });
+    res.json({ task: updated });
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.post("/coding/tasks/:id/checkpoint", async (req, res, next) => {
   try {
     const status = req.body?.status as TaskStatus | undefined;
@@ -140,7 +178,11 @@ app.post("/coding/tasks/:id/plan", async (req, res, next) => {
       res.status(503).json({ error: "GEMINI_API_KEY is not configured; task remains saved" });
       return;
     }
-    await store.update(task.id, { status: "planning", lastError: undefined });
+    if (task.status === "completed" || task.status === "cancelled") {
+      res.status(409).json({ error: `A ${task.status} task cannot be planned` });
+      return;
+    }
+    await store.update(task.id, { status: "planning", lastError: undefined, attempts: task.attempts + 1 });
     const model = new GoogleGenerativeAI(process.env.GEMINI_API_KEY).getGenerativeModel({
       model: process.env.GEMINI_MODEL || "gemini-2.5-flash",
       generationConfig: { responseMimeType: "application/json", temperature: 0.2 },
@@ -162,9 +204,15 @@ app.post("/coding/tasks/:id/plan", async (req, res, next) => {
       res.status(503).json({ error: "AI provider unavailable; task saved as paused", task: paused });
       return;
     }
-    const plan = parsePlan(result.response.text());
-    const updated = await store.update(task.id, { status: "paused", plan, summary: plan.summary });
-    res.json({ task: updated, plan, note: "Plan saved. Execution is not enabled in this foundation phase." });
+    try {
+      const plan = parsePlan(result.response.text());
+      const updated = await store.update(task.id, { status: "paused", plan, summary: plan.summary });
+      res.json({ task: updated, plan, note: "Plan saved. Execution is not enabled in this foundation phase." });
+    } catch (validationError) {
+      const detail = validationError instanceof Error ? validationError.message : "Invalid model plan";
+      const paused = await store.update(task.id, { status: "paused", lastError: detail.slice(0, 2000) });
+      res.status(502).json({ error: "AI returned an invalid plan; task saved as paused", task: paused });
+    }
   } catch (error) {
     next(error);
   }
