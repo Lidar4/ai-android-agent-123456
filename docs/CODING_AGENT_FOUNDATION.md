@@ -1,0 +1,42 @@
+# Persistent Coding Agent — Foundation
+
+This work is being added to the existing `Lidar4/ai-android-agent-123456` repository. The default branch is not modified by this feature branch.
+
+## What exists in this foundation
+
+- An authenticated backend API for creating and reading coding tasks.
+- A file-backed task store that writes through a temporary file and atomic rename.
+- Checkpoint updates with task status, summary, attempt count, and structured checkpoint data.
+- A Gemini-backed planning endpoint that stores its plan and leaves the task paused for review.
+- Backend type-check and unit-test workflow.
+- Environment-variable template; provider credentials are not stored in the Android app or source files.
+
+## API outline
+
+All `/coding/*` routes require `Authorization: Bearer <AGENT_API_TOKEN>`.
+
+- `GET /health` — liveness check; no secret is returned.
+- `POST /coding/tasks` — body: `{"prompt":"..."}`; creates a queued task.
+- `GET /coding/tasks` — lists saved tasks.
+- `GET /coding/tasks/:id` — returns one task.
+- `POST /coding/tasks/:id/checkpoint` — saves status/checkpoint/summary/attempt count.
+- `POST /coding/tasks/:id/plan` — asks Gemini for a structured plan and saves it as paused.
+
+## Important limitations
+
+1. The JSON task store is suitable for a single backend process on a host with a persistent writable disk. It is not a distributed database and must not be shared by multiple replicas.
+2. If the hosting platform has an ephemeral filesystem, task data disappears on restart. Production hosting must mount persistent storage or replace this store with managed PostgreSQL/SQLite storage.
+3. The planner does not edit repository files, run shell commands, commit, open pull requests, build APKs, or automatically resume jobs yet. The response explicitly reports that execution is not enabled.
+4. GitHub Actions runners are temporary. Multi-day work must persist checkpoints outside a runner and start a fresh bounded job to resume; keeping one runner alive for days is not a reliable design.
+5. A real coding executor must run in an isolated, resource-limited worker with a repository allowlist, branch-only writes, timeouts, output limits, and human approval for releases, deployment, destructive changes, and merges.
+6. Keep `AGENT_API_TOKEN`, `GEMINI_API_KEY`, and any GitHub credential in the backend host's secret manager. Never put them in source, logs, browser storage, or an APK.
+
+## Next implementation phases
+
+1. Replace local JSON persistence with a managed persistent database and migration strategy.
+2. Add a repository allowlist and least-privilege GitHub App integration.
+3. Add isolated checkout/edit/test workers that can only work on a feature branch.
+4. Add a bounded execution loop with tool-call limits, timeouts, budget controls, and checkpoints after each step.
+5. Add resume scheduling and quota-aware backoff.
+6. Connect Android/Web/Telegram clients to the authenticated backend and expose task progress.
+7. Add end-to-end tests, then produce a debug APK after the Android integration is complete.
