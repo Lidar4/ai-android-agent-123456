@@ -10,6 +10,8 @@ This work is being added to the existing `Lidar4/ai-android-agent-123456` reposi
 - A Gemini-backed planning endpoint that stores its plan and leaves the task paused for review.
 - A backend retry scheduler that detects Gemini quota/rate-limit failures, honors a provider retry hint when present (otherwise uses bounded exponential backoff), and automatically retries planning. Retries are capped at 10 attempts per task.
 - Android task status refresh using the saved task ID.
+- Browser-based task client served by the backend at `/`.
+- Optional Telegram webhook bot with a Telegram user-ID allowlist, task creation, status, list, and cancel commands.
 - Backend type-check and unit-test workflow.
 - Environment-variable template and a non-root production Docker image.
 - Android Compose screen for submitting coding tasks, viewing a generated plan, and manually re-queuing a saved task. The backend URL and bearer token are session-only UI state.
@@ -39,7 +41,8 @@ All `/coding/*` routes require `Authorization: Bearer <AGENT_API_TOKEN>`.
    - `GEMINI_MODEL` = `gemini-2.5-flash` (or another model enabled for the key).
 4. Attach a persistent disk/volume mounted at `/app/data`, then deploy/restart the service.
 5. Confirm the public HTTPS URL responds with `{"status":"ok"}` at `/health`.
-6. In the Android app, enter only the backend HTTPS URL and `AGENT_API_TOKEN`. Do not enter the Gemini key in the app, APK, GitHub source, screenshots, or chat.
+6. In the Android app or browser client, use only the backend HTTPS URL and `AGENT_API_TOKEN`. Do not enter the Gemini key in the app, APK, browser, GitHub source, screenshots, or chat.
+7. Optional Telegram setup: create a bot with BotFather, then set `TELEGRAM_BOT_TOKEN`, a separate random `TELEGRAM_WEBHOOK_SECRET`, and your own numeric `TELEGRAM_ALLOWED_USER_IDS` in the host secret manager. Keep the allowlist restricted to your Telegram account because the current task store is shared. Register the webhook with Telegram's `setWebhook` API using `https://YOUR_BACKEND/telegram/webhook` and the same `secret_token`. The bot supports `/help`, `/tasks`, `/status TASK_ID`, `/cancel TASK_ID`, and plain-text task submission.
 
 The Gemini key may be subject to free-tier rate limits and paid usage/billing depending on Google's current account, model, and quota rules. Check AI Studio's Usage page before increasing usage. Never share the key in this repository or in a public issue.
 
@@ -48,10 +51,11 @@ The Gemini key may be subject to free-tier rate limits and paid usage/billing de
 1. The JSON task store is suitable for a single backend process on a host with a persistent writable disk. It is not a distributed database and must not be shared by multiple replicas.
 2. If the hosting platform has an ephemeral filesystem, task data disappears on restart. Production hosting must mount persistent storage or replace this store with managed PostgreSQL/SQLite storage.
 3. The planner does not edit repository files, run shell commands, commit, open pull requests, or build APKs. The retry scheduler only retries Gemini planning after quota/rate-limit pauses; it does not resume code execution because a coding worker does not exist yet.
-4. GitHub Actions runners are temporary. Multi-day work must persist checkpoints outside a runner and start a fresh bounded job to resume; keeping one runner alive for days is not a reliable design.
-5. A real coding executor must run in an isolated, resource-limited worker with a repository allowlist, branch-only writes, timeouts, output limits, and human approval for releases, deployment, destructive changes, and merges.
-6. Keep `AGENT_API_TOKEN`, `GEMINI_API_KEY`, and any GitHub credential in the backend host's secret manager. Never put them in source, logs, browser storage, or an APK.
-7. The quota retry scheduler runs inside the backend process every 15 seconds. The host must keep an instance running for prompt retries. On a scale-to-zero host, configure a minimum instance or external scheduler; persisted `retryAt` lets a restarted process catch up.
+4. The browser and Telegram clients are task-control interfaces, not code-execution agents. Telegram requires the owner to configure a bot token, webhook secret, and allowlisted Telegram user ID.
+5. GitHub Actions runners are temporary. Multi-day work must persist checkpoints outside a runner and start a fresh bounded job to resume; keeping one runner alive for days is not a reliable design.
+6. A real coding executor must run in an isolated, resource-limited worker with a repository allowlist, branch-only writes, timeouts, output limits, and human approval for releases, deployment, destructive changes, and merges.
+7. Keep `AGENT_API_TOKEN`, `GEMINI_API_KEY`, and any GitHub credential in the backend host's secret manager. Never put them in source, logs, browser storage, or an APK.
+8. The quota retry scheduler runs inside the backend process every 15 seconds. The host must keep an instance running for prompt retries. On a scale-to-zero host, configure a minimum instance or external scheduler; persisted `retryAt` lets a restarted process catch up.
 
 ## Next implementation phases
 
