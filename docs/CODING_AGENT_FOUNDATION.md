@@ -70,5 +70,5 @@ For this mixed Android + Node.js backend repository, use AI Studio as an optiona
 3. Add isolated checkout/edit/test workers that can only work on a feature branch.
 4. Add a bounded execution loop with tool-call limits, timeouts, budget controls, and checkpoints after each step.
 5. Quota-aware automatic planning retry is implemented; a full coding-worker resume scheduler still depends on the missing code execution worker.
-6. Extend the Android screen with task history/status polling; then add Web/Telegram clients if needed.
-7. Add end-to-end tests, then produce a debug APK after the Android integration is complete.
+6. Add Android task history and periodic status polling; deploy/configure the already-added Web and Telegram clients.
+7. Add end-to-end tests, then produce and verify a debug APK.
