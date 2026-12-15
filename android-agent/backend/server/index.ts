@@ -145,15 +145,23 @@ app.post("/coding/tasks/:id/plan", async (req, res, next) => {
       model: process.env.GEMINI_MODEL || "gemini-2.5-flash",
       generationConfig: { responseMimeType: "application/json", temperature: 0.2 },
     });
-    const result = await model.generateContent([
-      "You are a cautious senior software engineer planning work inside one existing GitHub repository.",
-      "Return JSON only with keys: summary, steps, risks, requiresApproval.",
-      "Each step must have: id, title, description, expectedFiles (array), validation (array).",
-      "Do not claim files were inspected or changed. Do not propose secrets in source, destructive actions, public deployment, or direct commits to the default branch.",
-      "Break work into small resumable steps. Mark requiresApproval true for risky or irreversible operations.",
-      `Original task: ${task.prompt}`,
-      `Last saved checkpoint: ${JSON.stringify(task.checkpoint || {})}`,
-    ].join("\n\n"));
+    let result;
+    try {
+      result = await model.generateContent([
+        "You are a cautious senior software engineer planning work inside one existing GitHub repository.",
+        "Return JSON only with keys: summary, steps, risks, requiresApproval.",
+        "Each step must have: id, title, description, expectedFiles (array), validation (array).",
+        "Do not claim files were inspected or changed. Do not propose secrets in source, destructive actions, public deployment, or direct commits to the default branch.",
+        "Break work into small resumable steps. Mark requiresApproval true for risky or irreversible operations.",
+        `Original task: ${task.prompt}`,
+        `Last saved checkpoint: ${JSON.stringify(task.checkpoint || {})}`,
+      ].join("\n\n"));
+    } catch (providerError) {
+      const detail = providerError instanceof Error ? providerError.message : "Provider request failed";
+      const paused = await store.update(task.id, { status: "paused", lastError: detail.slice(0, 2000) });
+      res.status(503).json({ error: "AI provider unavailable; task saved as paused", task: paused });
+      return;
+    }
     const plan = parsePlan(result.response.text());
     const updated = await store.update(task.id, { status: "paused", plan, summary: plan.summary });
     res.json({ task: updated, plan, note: "Plan saved. Execution is not enabled in this foundation phase." });
