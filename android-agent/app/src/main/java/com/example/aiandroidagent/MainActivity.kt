@@ -11,8 +11,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,6 +33,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import com.example.aiandroidagent.accessibility.AIAccessibilityService
 import com.example.aiandroidagent.agent.AgentAction
 import com.example.aiandroidagent.agent.AgentOrchestrator
@@ -57,6 +63,13 @@ class MainActivity : ComponentActivity() {
         var goal by remember { mutableStateOf("") }
         var actions by remember { mutableStateOf<List<String>>(emptyList()) }
         var running by remember { mutableStateOf(false) }
+        var backendUrl by remember { mutableStateOf("") }
+        var backendToken by remember { mutableStateOf("") }
+        var codingPrompt by remember { mutableStateOf("") }
+        var codingTaskId by remember { mutableStateOf("") }
+        var codingStatus by remember { mutableStateOf("Backend not configured") }
+        var codingPlanText by remember { mutableStateOf("") }
+        var codingBusy by remember { mutableStateOf(false) }
         val events = remember { mutableStateListOf<String>() }
         val scope = rememberCoroutineScope()
         val provider = remember { GeminiProvider() }
@@ -79,7 +92,7 @@ class MainActivity : ComponentActivity() {
         MaterialTheme {
             Scaffold(topBar = { TopAppBar(title = { Text("AI Android Agent") }) }) { padding ->
                 Column(
-                    modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
+                    modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Card(Modifier.fillMaxWidth()) {
@@ -175,8 +188,8 @@ class MainActivity : ComponentActivity() {
                                 Text("Goal", style = MaterialTheme.typography.titleMedium)
                                 Text(goal)
                                 Text("Action plan", style = MaterialTheme.typography.titleMedium)
-                                LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-                                    items(actions) { Text("• $it") }
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                                    actions.forEach { Text("• $it") }
                                 }
                             }
                         }
@@ -186,9 +199,134 @@ class MainActivity : ComponentActivity() {
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text("Live execution log", style = MaterialTheme.typography.titleMedium)
-                                LazyColumn(verticalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.fillMaxWidth()) {
-                                    items(events) { Text(it) }
+                                Column(verticalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.fillMaxWidth()) {
+                                    events.forEach { Text(it) }
                                 }
+                            }
+                        }
+                    }
+                    
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Cloud Coding Agent", style = MaterialTheme.typography.titleLarge)
+                            Text("Send a software task to your hosted backend. The API token stays in memory and is not saved by this screen.")
+                            OutlinedTextField(
+                                value = backendUrl,
+                                onValueChange = { backendUrl = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Backend HTTPS URL") },
+                                placeholder = { Text("https://your-backend.example.com") },
+                                singleLine = true,
+                                enabled = !codingBusy
+                            )
+                            OutlinedTextField(
+                                value = backendToken,
+                                onValueChange = { backendToken = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Backend access token") },
+                                visualTransformation = PasswordVisualTransformation(),
+                                singleLine = true,
+                                enabled = !codingBusy
+                            )
+                            OutlinedTextField(
+                                value = codingPrompt,
+                                onValueChange = { codingPrompt = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Software development task") },
+                                placeholder = { Text("Describe what you want the AI developer to build or fix...") },
+                                minLines = 3,
+                                enabled = !codingBusy
+                            )
+                            Button(
+                                onClick = {
+                                    val base = backendUrl.trim().trimEnd('/')
+                                    val token = backendToken.trim()
+                                    val prompt = codingPrompt.trim()
+                                    if (!base.startsWith("https://") || token.isBlank() || prompt.isBlank()) {
+                                        codingStatus = "Enter a valid HTTPS backend URL, access token, and task."
+                                    } else {
+                                        codingBusy = true
+                                        codingStatus = "Saving task..."
+                                        codingPlanText = ""
+                                        codingTaskId = ""
+                                        scope.launch {
+                                            try {
+                                                val created = withContext(Dispatchers.IO) {
+                                                    postCodingAgentJson(base, "/coding/tasks", token, JSONObject().put("prompt", prompt))
+                                                }
+                                                codingTaskId = created.getJSONObject("task").getString("id")
+                                                codingStatus = "Task saved. Asking Gemini for a plan..."
+                                                val planned = withContext(Dispatchers.IO) {
+                                                    postCodingAgentJson(base, "/coding/tasks/$codingTaskId/plan", token, JSONObject())
+                                                }
+                                                val plan = planned.optJSONObject("plan")
+                                                codingPlanText = buildString {
+                                                    append(plan?.optString("summary", "Plan saved.") ?: "Plan saved.")
+                                                    val steps = plan?.optJSONArray("steps")
+                                                    if (steps != null) {
+                                                        for (index in 0 until steps.length()) {
+                                                            val step = steps.optJSONObject(index) ?: continue
+                                                            append("\n\n")
+                                                            append(index + 1)
+                                                            append(". ")
+                                                            append(step.optString("title"))
+                                                            append(": ")
+                                                            append(step.optString("description"))
+                                                        }
+                                                    }
+                                                }
+                                                codingStatus = "Plan saved. Execution worker is not installed yet."
+                                            } catch (error: Exception) {
+                                                codingStatus = "Task $codingTaskId saved if an ID is shown. ${error.message ?: "Request failed"}"
+                                            } finally {
+                                                codingBusy = false
+                                            }
+                                        }
+                                    }
+                                },
+                                enabled = !codingBusy && codingPrompt.isNotBlank(),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                if (codingBusy) CircularProgressIndicator(strokeWidth = 2.dp) else Text("Create Task & Generate Plan")
+                            }
+                            if (codingTaskId.isNotBlank()) {
+                                Text("Task ID: $codingTaskId", style = MaterialTheme.typography.bodySmall)
+                                OutlinedButton(
+                                    onClick = {
+                                        val base = backendUrl.trim().trimEnd('/')
+                                        val token = backendToken.trim()
+                                        if (!base.startsWith("https://") || token.isBlank()) {
+                                            codingStatus = "Enter a valid HTTPS backend URL and access token."
+                                        } else {
+                                            codingBusy = true
+                                            codingStatus = "Re-queueing saved task..."
+                                            scope.launch {
+                                                try {
+                                                    withContext(Dispatchers.IO) {
+                                                        postCodingAgentJson(base, "/coding/tasks/$codingTaskId/resume", token, JSONObject())
+                                                    }
+                                                    val planned = withContext(Dispatchers.IO) {
+                                                        postCodingAgentJson(base, "/coding/tasks/$codingTaskId/plan", token, JSONObject())
+                                                    }
+                                                    val plan = planned.optJSONObject("plan")
+                                                    codingPlanText = plan?.optString("summary", "Plan saved.") ?: "Plan saved."
+                                                    codingStatus = "Task re-queued and plan generated. Execution worker is not installed yet."
+                                                } catch (error: Exception) {
+                                                    codingStatus = error.message ?: "Could not resume task."
+                                                } finally {
+                                                    codingBusy = false
+                                                }
+                                            }
+                                        }
+                                    },
+                                    enabled = !codingBusy,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Resume Task & Generate Plan") }
+                            }
+                            Text("Status: $codingStatus", style = MaterialTheme.typography.bodyMedium)
+                            if (codingPlanText.isNotBlank()) {
+                                Text("AI Plan", style = MaterialTheme.typography.titleMedium)
+                                Text(codingPlanText)
                             }
                         }
                     }
@@ -236,5 +374,37 @@ class MainActivity : ComponentActivity() {
         is AgentAction.ScreenAnalyze -> "Analyze screen"
         is AgentAction.AskUserConfirmation -> "Ask confirmation: ${action.prompt}"
         is AgentAction.Stop -> "Stop"
+    }
+}
+
+ 
+private fun postCodingAgentJson(
+    baseUrl: String,
+    path: String,
+    token: String,
+    body: JSONObject
+): JSONObject {
+    val connection = (URL(baseUrl + path).openConnection() as HttpURLConnection).apply {
+        requestMethod = "POST"
+        connectTimeout = 15_000
+        readTimeout = 90_000
+        doOutput = true
+        setRequestProperty("Authorization", "Bearer $token")
+        setRequestProperty("Content-Type", "application/json; charset=utf-8")
+    }
+    try {
+        connection.outputStream.use { output ->
+            output.write(body.toString().toByteArray(Charsets.UTF_8))
+        }
+        val statusCode = connection.responseCode
+        val stream = if (statusCode in 200..299) connection.inputStream else connection.errorStream
+        val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        val response = if (responseText.isBlank()) JSONObject() else JSONObject(responseText)
+        if (statusCode !in 200..299) {
+            throw IllegalStateException(response.optString("error", "Backend request failed (HTTP $statusCode)"))
+        }
+        return response
+    } finally {
+        connection.disconnect()
     }
 }
