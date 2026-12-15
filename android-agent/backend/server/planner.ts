@@ -6,7 +6,7 @@ import type { CodingTask, TaskStore } from "./task-store.js";
 export async function generateTaskPlan(store: TaskStore, task: CodingTask): Promise<CodingTask | undefined> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error("GEMINI_API_KEY is not configured");
-  const attempts = task.attempts + 1;
+  if (task.attempts >= 10) {\n    return store.update(task.id, { status: "paused", retryAt: undefined, lastError: "Automatic retry limit reached. Resume manually after checking provider quota." });\n  }\n  const attempts = task.attempts + 1;
   await store.update(task.id, { status: "planning", lastError: undefined, retryAt: undefined, attempts });
   try {
     const model = new GoogleGenerativeAI(apiKey).getGenerativeModel({
@@ -21,7 +21,7 @@ export async function generateTaskPlan(store: TaskStore, task: CodingTask): Prom
       "Break work into small resumable steps. Mark requiresApproval true for risky or irreversible operations.",
       `Original task: ${task.prompt}`,
       `Last saved checkpoint: ${JSON.stringify(task.checkpoint || {})}`,
-    ].join("\\n\\n"));
+    ].join("\n\n"));
     const plan = parseCodingPlan(result.response.text());
     return store.update(task.id, { status: "paused", plan, summary: plan.summary, lastError: undefined, retryAt: undefined });
   } catch (error) {
