@@ -21,12 +21,14 @@ All `/coding/*` routes require `Authorization: Bearer <AGENT_API_TOKEN>`.
 - `GET /coding/tasks/:id` — returns one task.
 - `POST /coding/tasks/:id/checkpoint` — saves status/checkpoint/summary/attempt count.
 - `POST /coding/tasks/:id/plan` — asks Gemini for a structured plan and saves it as paused.
+- `POST /coding/tasks/:id/resume` — returns a paused/failed task to the queue.
+- `POST /coding/tasks/:id/cancel` — marks a task cancelled.
 
 ## Important limitations
 
 1. The JSON task store is suitable for a single backend process on a host with a persistent writable disk. It is not a distributed database and must not be shared by multiple replicas.
 2. If the hosting platform has an ephemeral filesystem, task data disappears on restart. Production hosting must mount persistent storage or replace this store with managed PostgreSQL/SQLite storage.
-3. The planner does not edit repository files, run shell commands, commit, open pull requests, build APKs, or automatically resume jobs yet. The response explicitly reports that execution is not enabled.
+3. The planner does not edit repository files, run shell commands, commit, open pull requests, build APKs, or automatically resume jobs yet. The resume endpoint only re-queues a task; a worker must be added to consume it.
 4. GitHub Actions runners are temporary. Multi-day work must persist checkpoints outside a runner and start a fresh bounded job to resume; keeping one runner alive for days is not a reliable design.
 5. A real coding executor must run in an isolated, resource-limited worker with a repository allowlist, branch-only writes, timeouts, output limits, and human approval for releases, deployment, destructive changes, and merges.
 6. Keep `AGENT_API_TOKEN`, `GEMINI_API_KEY`, and any GitHub credential in the backend host's secret manager. Never put them in source, logs, browser storage, or an APK.
