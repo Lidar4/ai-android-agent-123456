@@ -15,6 +15,7 @@ COPY package.json ./
 COPY --from=build /app/package-lock.json ./package-lock.json
 RUN npm ci --omit=dev && mkdir -p /app/data && chown -R node:node /app
 COPY --from=build --chown=node:node /app/dist ./dist
+COPY --chown=node:node web ./web
 USER node
 EXPOSE 8787
 VOLUME ["/app/data"]
