@@ -1,1 +1,20 @@
-{"name":"ai-android-agent-backend","private":true,"type":"module","scripts":{"dev":"tsx server/index.ts"},"dependencies":{"@google/generative-ai":"latest","express":"latest"},"devDependencies":{"tsx":"latest","typescript":"latest"}}
+{
+  "name": "ai-android-agent-backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx server/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test server/*.test.ts"
+  },
+  "dependencies": {
+    "@google/generative-ai": "latest",
+    "express": "latest"
+  },
+  "devDependencies": {
+    "tsx": "latest",
+    "typescript": "^5.7.3",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.0.0"
+  }
+}
