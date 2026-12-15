@@ -51,6 +51,7 @@ The Gemini key may be subject to free-tier rate limits and paid usage/billing de
 4. GitHub Actions runners are temporary. Multi-day work must persist checkpoints outside a runner and start a fresh bounded job to resume; keeping one runner alive for days is not a reliable design.
 5. A real coding executor must run in an isolated, resource-limited worker with a repository allowlist, branch-only writes, timeouts, output limits, and human approval for releases, deployment, destructive changes, and merges.
 6. Keep `AGENT_API_TOKEN`, `GEMINI_API_KEY`, and any GitHub credential in the backend host's secret manager. Never put them in source, logs, browser storage, or an APK.
+7. The quota retry scheduler runs inside the backend process every 15 seconds. The host must keep an instance running for prompt retries. On a scale-to-zero host, configure a minimum instance or external scheduler; persisted `retryAt` lets a restarted process catch up.
 
 ## Next implementation phases
 
