@@ -9,7 +9,8 @@ This work is being added to the existing `Lidar4/ai-android-agent-123456` reposi
 - Checkpoint updates with task status, summary, attempt count, and structured checkpoint data.
 - A Gemini-backed planning endpoint that stores its plan and leaves the task paused for review.
 - Backend type-check and unit-test workflow.
-- Environment-variable template; provider credentials are not stored in the Android app or source files.
+- Environment-variable template and a non-root production Docker image.
+- Android Compose screen for submitting coding tasks, viewing a generated plan, and manually re-queuing a saved task. The backend URL and bearer token are session-only UI state.
 
 ## API outline
 
@@ -40,5 +41,5 @@ All `/coding/*` routes require `Authorization: Bearer <AGENT_API_TOKEN>`.
 3. Add isolated checkout/edit/test workers that can only work on a feature branch.
 4. Add a bounded execution loop with tool-call limits, timeouts, budget controls, and checkpoints after each step.
 5. Add resume scheduling and quota-aware backoff.
-6. Connect Android/Web/Telegram clients to the authenticated backend and expose task progress.
+6. Extend the Android screen with task history/status polling; then add Web/Telegram clients if needed.
 7. Add end-to-end tests, then produce a debug APK after the Android integration is complete.
