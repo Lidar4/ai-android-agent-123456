@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>AI Coding Agent</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:#0b1220;color:#e7edf7}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#101b2e,#0b1220 60%);min-height:100vh}
+main{max-width:900px;margin:0 auto;padding:28px 16px 56px}.top{margin-bottom:24px}.eyebrow{color:#8eb7ff;font-size:12px;letter-spacing:.14em;text-transform:uppercase}
+h1{font-size:clamp(28px,5vw,40px);margin:8px 0}p{color:#aab8cc;line-height:1.5}
+.card{background:#141f31;border:1px solid #29384d;border-radius:16px;padding:18px;margin:14px 0;box-shadow:0 10px 30px #0002}
+label{display:block;font-size:13px;color:#b9c7d9;margin:12px 0 6px}
+input,textarea{width:100%;background:#0c1524;border:1px solid #34445d;border-radius:10px;padding:12px;color:#f4f7fb;font:inherit}
+textarea{min-height:110px;resize:vertical}
+button{border:0;border-radius:10px;padding:11px 15px;font:600 14px inherit;cursor:pointer;background:#8eb7ff;color:#07111f;margin:10px 8px 0 0}
+button.secondary{background:#26364d;color:#e7edf7}button.danger{background:#522b35;color:#ffdce2}
+button:disabled{opacity:.5;cursor:wait}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.status{font-size:13px;color:#a9c8ff;white-space:pre-wrap}.task{border-top:1px solid #2a3a50;padding:14px 0}.task:first-child{border-top:0}
+.task strong{display:block;overflow-wrap:anywhere}.meta{font-size:12px;color:#9aabc2;margin:5px 0}.error{color:#ffabb7}.small{font-size:12px}
+</style>
+</head>
+<body><main>
+<header class="top"><div class="eyebrow">Persistent task workspace</div><h1>AI Coding Agent</h1><p>Submit a software task, inspect its plan, and track saved progress. This foundation can plan and retry quota-limited requests; it does not yet edit repository files.</p></header>
+<section class="card">
+<h2>Connect to backend</h2>
+<label for="token">Backend access token</label><input id="token" type="password" autocomplete="off" placeholder="Paste AGENT_API_TOKEN">
+<p class="small">Token stays in this browser tab's memory only. Use HTTPS. Never paste your Gemini API key here.</p>
+<div class="row"><button id="connect">Connect & load tasks</button><span id="connection" class="status">Not connected</span></div>
+</section>
+<section class="card">
+<h2>Create a task</h2>
+<label for="prompt">What should the AI developer work on?</label>
+<textarea id="prompt" maxlength="20000" placeholder="Describe the feature or bug, expected behavior, and relevant context..."></textarea>
+<button id="create">Save task & generate plan</button><div id="message" class="status" aria-live="polite"></div>
+</section>
+<section class="card"><div class="row"><h2 style="margin-right:auto">Saved tasks</h2><button id="refresh" class="secondary">Refresh</button></div><div id="tasks"><p>No tasks loaded.</p></div></section>
+</main>
+<script>
+(() => {
+ const $ = (id) => document.getElementById(id);
+ let token = "";
+ const api = async (path, method="GET", body) => {
+   const response = await fetch(path,{method,headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
+   const data = await response.json().catch(()=>({}));
+   if(!response.ok) throw new Error(data.error || "Request failed ("+response.status+")");
+   return data;
+ };
+ const setMessage = (text,error=false) => { $("message").textContent=text; $("message").className="status"+(error?" error":""); };
+ const button = (label,cls,fn) => { const b=document.createElement("button");b.textContent=label;b.className=cls||"secondary";b.addEventListener("click",fn);return b; };
+ const renderTasks = (tasks) => {
+   const root=$("tasks");root.replaceChildren();
+   if(!tasks.length){const p=document.createElement("p");p.textContent="No saved tasks yet.";root.append(p);return;}
+   tasks.forEach(task=>{
+     const item=document.createElement("article");item.className="task";
+     const title=document.createElement("strong");title.textContent=task.prompt;item.append(title);
+     const meta=document.createElement("div");meta.className="meta";meta.textContent="Status: "+task.status+" · Attempts: "+task.attempts+(task.retryAt?" · Retry after: "+task.retryAt:"");item.append(meta);
+     if(task.summary){const summary=document.createElement("p");summary.textContent=task.summary;item.append(summary);}
+     if(task.lastError){const err=document.createElement("p");err.className="small error";err.textContent=task.lastError;item.append(err);}
+     const actions=document.createElement("div");actions.className="row";
+     actions.append(button("View / Refresh","secondary",async()=>{try{const d=await api("/coding/tasks/"+encodeURIComponent(task.id));renderTasks([d.task,...(tasks.filter(x=>x.id!==task.id))]);}catch(e){setMessage(e.message,true);}}));
+     if(task.status!=="completed"&&task.status!=="cancelled"){
+       actions.append(button("Generate / Retry plan","",async()=>{try{setMessage("Asking Gemini to plan…");await api("/coding/tasks/"+encodeURIComponent(task.id)+"/plan","POST",{});setMessage("Plan updated.");await loadTasks();}catch(e){setMessage(e.message,true);await loadTasks();}}));
+       actions.append(button("Queue for worker","secondary",async()=>{try{await api("/coding/tasks/"+encodeURIComponent(task.id)+"/resume","POST",{});setMessage("Task queued. A code execution worker is not installed yet.");await loadTasks();}catch(e){setMessage(e.message,true);}}));
+       actions.append(button("Cancel","danger",async()=>{try{await api("/coding/tasks/"+encodeURIComponent(task.id)+"/cancel","POST",{});await loadTasks();}catch(e){setMessage(e.message,true);}}));
+     }
+     item.append(actions);
+     if(task.plan&&Array.isArray(task.plan.steps)){const details=document.createElement("details");const summary=document.createElement("summary");summary.textContent="Plan ("+task.plan.steps.length+" steps)";details.append(summary);task.plan.steps.forEach((step,i)=>{const p=document.createElement("p");p.textContent=(i+1)+". "+step.title+" — "+step.description;details.append(p);});item.append(details);}
+     root.append(item);
+   });
+ };
+ async function loadTasks(){const data=await api("/coding/tasks");renderTasks(data.tasks||[]);}
+ $("connect").addEventListener("click",async()=>{token=$("token").value.trim();if(!token){$("connection").textContent="Enter the backend token.";return;}try{await loadTasks();$("connection").textContent="Connected";}catch(e){token="";$("connection").textContent=e.message;}});
+ $("refresh").addEventListener("click",async()=>{try{await loadTasks();setMessage("Task list refreshed.");}catch(e){setMessage(e.message,true);}});
+ $("create").addEventListener("click",async()=>{const prompt=$("prompt").value.trim();if(!token){setMessage("Connect with the backend token first.",true);return;}if(!prompt){setMessage("Describe the task first.",true);return;}$("create").disabled=true;try{const created=await api("/coding/tasks","POST",{prompt});setMessage("Task saved. Requesting Gemini plan…");try{await api("/coding/tasks/"+encodeURIComponent(created.task.id)+"/plan","POST",{});setMessage("Task saved and plan generated.");}catch(e){setMessage("Task saved. "+e.message,true);}await loadTasks();}catch(e){setMessage(e.message,true);}finally{$("create").disabled=false;}});
+})();
+</script></body></html>
