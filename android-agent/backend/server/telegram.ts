@@ -90,7 +90,14 @@ export async function handleTelegramUpdate(update: TelegramUpdate, store: TaskSt
   };
   await store.create(task);
   await sendTelegramMessage(chatId, `Task saved: ${task.id}\nGenerating a plan now…`);
-  const updated = await generateTaskPlan(store, task);
+  let updated;
+  try {
+    updated = await generateTaskPlan(store, task);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "Planning is not configured";
+    await sendTelegramMessage(chatId, "Task saved, but planning could not start: " + detail.slice(0, 500) + "\nTask: " + task.id);
+    return;
+  }
   if (updated?.retryAt) {
     await sendTelegramMessage(chatId, `Gemini quota limit reached. Automatic plan retry is scheduled for ${updated.retryAt}.\nTask: ${task.id}`);
   } else if (updated?.lastError) {
