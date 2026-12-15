@@ -1,12 +1,12 @@
 export function isQuotaOrRateLimitError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
-  return /\\b429\\b|resource[_ ]exhausted|quota|rate.?limit|too many requests/i.test(message);
+  return /\b429\b|resource[_ ]exhausted|quota|rate.?limit|too many requests/i.test(message);
 }
 
 export function retryDelayMs(error: unknown, attempts: number): number | undefined {
   if (!isQuotaOrRateLimitError(error)) return undefined;
   const message = error instanceof Error ? error.message : String(error);
-  const match = message.match(/retry(?:\\s+after|\\s+in|Delay["']?\\s*[:=])\\s*([0-9]+(?:\\.[0-9]+)?)\\s*(ms|milliseconds?|s|seconds?|m|minutes?)/i);
+  const match = message.match(/retry(?:\s+after|\s+in|Delay["']?\s*[:=])\s*([0-9]+(?:\.[0-9]+)?)\s*(ms|milliseconds?|s|seconds?|m|minutes?)/i);
   if (match) {
     const amount = Number(match[1]);
     const unit = match[2].toLowerCase();
