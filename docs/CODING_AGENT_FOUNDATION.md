@@ -46,6 +46,12 @@ All `/coding/*` routes require `Authorization: Bearer <AGENT_API_TOKEN>`.
 
 The Gemini key may be subject to free-tier rate limits and paid usage/billing depending on Google's current account, model, and quota rules. Check AI Studio's Usage page before increasing usage. Never share the key in this repository or in a public issue.
 
+## Google AI Studio and this repository
+
+Google AI Studio Build mode can import an existing GitHub repository and supports GitHub synchronization for supported projects. That does not mean it can automatically write a secret into this separately hosted Docker backend. AI Studio's native Android Build environment is client-side; server-side secret storage/runtime is not available inside that Android project mode. Its managed Gemini secret applies to an AI Studio-hosted app, not automatically to this backend container.
+
+For this mixed Android + Node.js backend repository, use AI Studio as an optional code assistant only after importing the correct feature branch and reviewing its supported project structure. Do not let it replace the repository, create a duplicate, or push changes to `main`. Configure `GEMINI_API_KEY` in the actual backend hosting provider's secret settings.
+
 ## Important limitations
 
 1. The JSON task store is suitable for a single backend process on a host with a persistent writable disk. It is not a distributed database and must not be shared by multiple replicas.
