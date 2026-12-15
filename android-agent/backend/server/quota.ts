@@ -14,5 +14,5 @@ export function retryDelayMs(error: unknown, attempts: number): number | undefin
     return Math.min(6 * 60 * 60_000, Math.max(1_000, amount * multiplier));
   }
   // Provider gave no reset hint: bounded exponential backoff, not a claimed quota-reset time.
-  return Math.min(6 * 60 * 60_000, 60_000 * (2 ** Math.min(Math.max(attempts - 1, 0), 8)));
+  return Math.min(6 * 60 * 60_000, 60_000 * (2 ** Math.min(Math.max(attempts - 1, 0), 9)));
 }
