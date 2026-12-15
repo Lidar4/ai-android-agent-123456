@@ -28,6 +28,11 @@ export async function handleTelegramUpdate(update: TelegramUpdate, store: TaskSt
   const text = message?.text?.trim();
   if (!chatId || !userId || !text) return;
 
+  if (text === "/myid") {
+    await sendTelegramMessage(chatId, "Your Telegram user ID: " + userId + "\nAdd this number to TELEGRAM_ALLOWED_USER_IDS in your backend host settings.");
+    return;
+  }
+
   const allowed = (process.env.TELEGRAM_ALLOWED_USER_IDS || "")
     .split(",").map((value) => value.trim()).filter(Boolean);
   if (!allowed.includes(String(userId))) {
