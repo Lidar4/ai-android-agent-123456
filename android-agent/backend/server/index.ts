@@ -1,7 +1,6 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { resolve } from "node:path";
 import express, { type NextFunction, type Request, type Response } from "express";
-import { GoogleGenerativeAI } from "@google/generative-ai";
 import { TASK_STATUSES, TaskStore, type CodingTask, type TaskStatus } from "./task-store.js";
 import { generateTaskPlan } from "./planner.js";
 import { startRetryScheduler } from "./retry-scheduler.js";
@@ -194,5 +193,3 @@ app.listen(port, "0.0.0.0", () => {
 
 process.on("SIGTERM", () => { stopRetryScheduler(); process.exit(0); });
 process.on("SIGINT", () => { stopRetryScheduler(); process.exit(0); });
-//
-});
