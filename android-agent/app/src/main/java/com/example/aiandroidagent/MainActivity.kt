@@ -299,6 +299,37 @@ class MainActivity : ComponentActivity() {
                                             codingStatus = "Enter a valid HTTPS backend URL and access token."
                                         } else {
                                             codingBusy = true
+                                            codingStatus = "Refreshing task status..."
+                                            scope.launch {
+                                                try {
+                                                    val result = withContext(Dispatchers.IO) {
+                                                        getCodingAgentJson(base, "/coding/tasks/$codingTaskId", token)
+                                                    }
+                                                    val task = result.optJSONObject("task")
+                                                    codingStatus = "Task status: " + (task?.optString("status") ?: "Unknown")
+                                                    val summary = task?.optString("summary").orEmpty()
+                                                    if (summary.isNotBlank()) codingPlanText = summary
+                                                    val error = task?.optString("lastError").orEmpty()
+                                                    if (error.isNotBlank()) codingStatus += " — $error"
+                                                } catch (error: Exception) {
+                                                    codingStatus = error.message ?: "Could not refresh task status."
+                                                } finally {
+                                                    codingBusy = false
+                                                }
+                                            }
+                                        }
+                                    },
+                                    enabled = !codingBusy,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Refresh Task Status") }
+                                OutlinedButton(
+                                    onClick = {
+                                        val base = backendUrl.trim().trimEnd('/')
+                                        val token = backendToken.trim()
+                                        if (!base.startsWith("https://") || token.isBlank()) {
+                                            codingStatus = "Enter a valid HTTPS backend URL and access token."
+                                        } else {
+                                            codingBusy = true
                                             codingStatus = "Re-queueing saved task..."
                                             scope.launch {
                                                 try {
@@ -408,3 +439,30 @@ private fun postCodingAgentJson(
         connection.disconnect()
     }
 }
+
+private fun getCodingAgentJson(
+    baseUrl: String,
+    path: String,
+    token: String
+): JSONObject {
+    val connection = (URL(baseUrl + path).openConnection() as HttpURLConnection).apply {
+        requestMethod = "GET"
+        connectTimeout = 15_000
+        readTimeout = 30_000
+        setRequestProperty("Authorization", "Bearer $token")
+        setRequestProperty("Accept", "application/json")
+    }
+    try {
+        val statusCode = connection.responseCode
+        val stream = if (statusCode in 200..299) connection.inputStream else connection.errorStream
+        val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        val response = if (responseText.isBlank()) JSONObject() else JSONObject(responseText)
+        if (statusCode !in 200..299) {
+            throw IllegalStateException(response.optString("error", "Backend request failed (HTTP $statusCode)"))
+        }
+        return response
+    } finally {
+        connection.disconnect()
+    }
+}
+
