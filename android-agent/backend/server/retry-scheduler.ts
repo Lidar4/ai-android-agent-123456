@@ -1,7 +1,7 @@
-import type { TaskStore } from "./task-store.js";
+import type { TaskStorePort } from "./task-store.js";
 import { generateTaskPlan } from "./planner.js";
 
-export function startRetryScheduler(store: TaskStore): () => void {
+export function startRetryScheduler(store: TaskStorePort): () => void {
   let running = false;
   const tick = async () => {
     if (running || !process.env.GEMINI_API_KEY) return;
