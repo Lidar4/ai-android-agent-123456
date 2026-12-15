@@ -42,3 +42,5 @@ jobs:
         run: npm run build
       - name: Unit tests
         run: npm test
+      - name: Build production Docker image
+        run: docker build -t ai-android-agent-backend:test .
